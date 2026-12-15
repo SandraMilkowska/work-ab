@@ -1,3 +1,5 @@
+using Rezerwo.Finance.Weeks;
+
 namespace Rezerwo.Api.Rooms;
 
 /// <summary>
@@ -6,16 +8,19 @@ namespace Rezerwo.Api.Rooms;
 /// </summary>
 public static class FinanceWeekWindow
 {
-    private static readonly TimeSpan WeekStartTime = TimeSpan.FromHours(6);
-
     public static (DateTime StartUtc, DateTime EndUtc) ForOffice(DateTimeOffset now, TimeZoneInfo zone)
     {
         var local = TimeZoneInfo.ConvertTime(now, zone).DateTime;
-        var daysSinceMonday = (7 + (int)local.DayOfWeek - (int)DayOfWeek.Monday) % 7;
-        var start = local.Date.AddDays(-daysSinceMonday).Add(WeekStartTime);
+        var day = FinanceWeek.LocalDay(now, zone);
+        // Bounds returns local wall-clock times (DateTimeKind.Unspecified).
+        var (start, endExclusive) = FinanceWeek.Bounds(day, zone);
+        // On Monday before 06:00 local time the current week is still the previous one.
         if (start > local)
-            start = start.AddDays(-7);
-        var end = start.AddDays(7);
-        return (TimeZoneInfo.ConvertTimeToUtc(start, zone), TimeZoneInfo.ConvertTimeToUtc(end, zone));
+            (start, endExclusive) = FinanceWeek.Bounds(day.AddDays(-1), zone);
+        // Convert each bound separately: the UTC offset can differ across a DST change.
+        return (
+            TimeZoneInfo.ConvertTimeToUtc(start, zone),
+            TimeZoneInfo.ConvertTimeToUtc(endExclusive, zone)
+        );
     }
 }
